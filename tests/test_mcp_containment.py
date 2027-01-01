@@ -87,5 +87,5 @@ def test_registered_tools_over_local_stdio():
                     ("cad_screenshot", {"app": "blender"}, True),
                 ]:
                     result = await session.call_tool(name, args)
-                    assert result.isError is denied, name
+                    assert getattr(result, "is_error", getattr(result, "isError", None)) is denied, name
     asyncio.run(check())

@@ -1,0 +1,2 @@
+# Offline acceptance
+Run in the approved isolated no-CAD environment: `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONPATH=src python -m pytest -q`. The synthetic protocol tests start local MCP stdio with explicit built-in grants and verify list, query, denial and legacy containment. No model paths, ports or desktop installations. Use only the original fixed fictional projects; this is not evidence of native Archicad/IFC compatibility.

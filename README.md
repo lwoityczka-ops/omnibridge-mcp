@@ -1,6 +1,6 @@
 # OmniBridge MCP
 
-> **AEC-INT-001 containment branch:** MCP currently exposes static app and guide discovery only. Live availability checks, arbitrary scripts, modifications, screenshots and network transports are disabled until project-bound authorization and independent verification. The existing lower-level desktop adapters and privileged terminal commands are retained for reviewed developer use; they are not protected by this MCP boundary. Do not point an autonomous agent at them or use client models. The historical functionality below describes the baseline, not authorization in containment mode.
+> **AEC-INT-002 synthetic-only branch:** MCP defaults to containment (static catalogue and guides). Explicit local startup grants enable structured read queries against two built-in fictional projects only. Live availability, native models, arbitrary scripts, modifications, screenshots and network transports remain disabled. The original lower-level desktop adapters and privileged terminal commands are not protected by the MCP boundary; do not expose them to autonomous agents or use client models. Historical installation and app documentation below is reference only.
 
 **One MCP server. Every scriptable CAD, BIM and 3D app. Any AI model.**
 
@@ -37,7 +37,7 @@ So the server has five tools, whatever the app:
 |---|---|
 | `cad_apps` | Lists static supported capabilities; no live availability check |
 | `cad_skill` | Returns local reference documentation only |
-| `cad_read` | Disabled: rejects all live script requests |
+| `cad_read` | Typed read-only queries of explicitly granted synthetic fixtures; all live scripts rejected |
 | `cad_modify` | Disabled: rejects all modification requests |
 | `cad_screenshot` | Disabled: rejects all viewport capture requests |
 
@@ -134,25 +134,19 @@ setup and prints each step; then restart the app. Running it again changes nothi
 disables the Blender add-on, makes pyRevit forget the extension folder); it never
 uninstalls pyRevit itself.
 
-## Try it
+## Try it — synthetic only
 
-Ask your AI client:
+On an isolated no-CAD development machine, run the reviewed local project using stdio:
 
-> Use OmniBridge. Which CAD apps are open? In AutoCAD, draw a 6 x 4 m room on a new
-> layer "A-WALL" with a 900 mm door opening on the south wall, then show me a
-> screenshot.
-
-More prompts, including cross-app ones: [examples/prompts.md](examples/prompts.md).
-
-You can also drive an app from the terminal, which is handy for debugging:
-
-```bash
-omnibridge run autocad "result = {'file': doc.Name, 'entities': ms.Count}"
+```sh
+omnibridge serve --synthetic-project synthetic-pavilion
 ```
+
+Repeat `--synthetic-project synthetic-studio` to grant the other built-in fixture. No flags means containment; there is no client-side way to grant another project. Use `cad_read` with `app=archicad`, `operation=list_projects`, empty or omitted `code`, no instance or timeout override. Then query `project_summary`, `element_counts` or `ifc_readiness` with the returned `project_id` and exact `revision`. `audit_summary` returns the prior 128 or fewer sanitized events; the audit read itself is recorded after its snapshot. All results are explicitly fictional, and readiness indicators do not validate IFC or professional compliance. End the process to discard grants and audit records. Do not connect desktop models or use the historical [prompt examples](examples/prompts.md) in this profile.
 
 ## Safety
 
-- **Containment is active:** MCP permits static catalogue and guide queries over stdio only. HTTP, SSE, scripting, modification and viewport capture are disabled.
+- **Containment is active:** MCP permits static catalogue and guide queries over stdio, plus explicitly granted synthetic-only structured read queries. HTTP, SSE, live scripting, modification and viewport capture remain disabled.
 - **Privileged adapters remain:** lower-level bridge endpoints and local terminal commands have not been hardened by this increment. They can run arbitrary code and must not be exposed to autonomous agents. Do not connect real client models or enable network routes.
 - **No implied authorization:** a local token, undo transaction, or client approval prompt does not enforce read-only operation or project-bound permission.
 - **Future release gates:** structured operation allowlists, project identity, explicit grants, recovery verification, and independent desktop/security acceptance are still required.

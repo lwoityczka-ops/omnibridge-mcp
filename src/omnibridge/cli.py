@@ -14,7 +14,11 @@ def _serve(args) -> int:
     if args.transport != "stdio":
         print("Containment mode permits only stdio MCP transport.", file=sys.stderr)
         return 2
-    serve(args.transport, args.host, args.port)
+    try:
+        serve(args.transport, args.host, args.port, synthetic_projects=tuple(args.synthetic_project))
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        return 2
     return 0
 
 
@@ -108,6 +112,9 @@ def main(argv: list[str] | None = None) -> int:
                        help="stdio only in containment; http and sse are disabled")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8765)
+    serve.add_argument("--synthetic-project", action="append", default=[],
+                       choices=["synthetic-pavilion", "synthetic-studio"],
+                       help="grant one fictional project for local read-only testing (repeatable)")
     serve.set_defaults(run=_serve)
 
     apps = sub.add_parser("apps", help="list supported apps and which are reachable now")

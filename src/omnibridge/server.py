@@ -13,17 +13,56 @@ except ImportError:  # mcp 1.x
 from mcp.types import ToolAnnotations
 
 from .registry import APPS, find
+from .synthetic_aec import QueryDenied, SyntheticSession
 
 INSTRUCTIONS = """OmniBridge containment mode: live model access is disabled.
 Use cad_apps for the static supported-app catalogue and cad_skill for reference
 only. No live availability checks, scripts, modifications or screenshots are
 permitted through MCP until project-bound authorization is implemented and
-verified. A client's permission prompt is not a server-side authorization gate.
+verified. Explicit operator startup grants permit only built-in fictional
+synthetic reads; use cad_read operation=list_projects to discover granted fixtures.
+No native CAD access is enabled. A client's permission prompt is not authorization.
 """
 
-mcp = MCPServer("OmniBridge", instructions=INSTRUCTIONS)
-
 _COMMON_SKILL = "_common"
+_synthetic_session: SyntheticSession | None = None
+
+# Validate at the raw registered-tool boundary before the SDK's permissive
+# argument coercion/validation (which can include caller data in its errors).
+# Exact types deliberately exclude bool from integer fields.
+_OPTIONAL_TEXT = (str, type(None))
+_OPTIONAL_INT = (int, type(None))
+_WIRE_FIELDS = {
+    "cad_apps": ({"only_available": (bool,)}, frozenset()),
+    "cad_skill": ({"app": (str,)}, frozenset({"app"})),
+    "cad_read": ({"app": (str,), "code": (str,), "timeout_s": (int,), "instance": _OPTIONAL_INT,
+                  "operation": _OPTIONAL_TEXT, "project_id": _OPTIONAL_TEXT, "revision": _OPTIONAL_TEXT},
+                 frozenset({"app"})),
+    "cad_modify": ({"app": (str,), "code": (str,), "summary": (str,), "timeout_s": (int,),
+                    "instance": _OPTIONAL_INT}, frozenset({"app", "code"})),
+    "cad_screenshot": ({"app": (str,), "width": (int,), "height": (int,), "instance": _OPTIONAL_INT},
+                       frozenset({"app"})),
+}
+
+
+class _StrictMCPServer(MCPServer):
+    async def call_tool(self, name, arguments, *args, **kwargs):
+        schema = _WIRE_FIELDS.get(name) if type(name) is str else None
+        if schema is None or type(arguments) is not dict:
+            if name == "cad_read" and _synthetic_session is not None:
+                _synthetic_session.record_wire_denial()
+            raise ToolError("Tool request denied.")
+        fields, required = schema
+        if (not required.issubset(arguments)
+                or any(key not in fields or type(value) not in fields[key]
+                       for key, value in arguments.items())):
+            if name == "cad_read" and _synthetic_session is not None:
+                _synthetic_session.record_wire_denial()
+            raise ToolError("Tool request denied.")
+        return await super().call_tool(name, arguments, *args, **kwargs)
+
+
+mcp = _StrictMCPServer("OmniBridge", instructions=INSTRUCTIONS)
 
 
 def _skill_text(name: str) -> str:
@@ -50,19 +89,34 @@ async def cad_skill(app: str) -> str:
     how to return data, common recipes and traps. Reference only during containment."""
     try:
         found = find(app)
-    except KeyError as error:
-        raise ToolError(str(error.args[0])) from None
+    except KeyError:
+        raise ToolError("Application request denied.") from None
     header = (f"# {found.name}\n\nLive model access is disabled. Reference only; "
               f"scripts below are not authorized by MCP.\n\nApp id: `{found.id}`. "
               f"Script language: {found.language}.\n\n")
     return header + _skill_text(found.skill_name) + "\n\n" + _skill_text(_COMMON_SKILL)
 
 
-@mcp.tool(annotations=ToolAnnotations(title="Disabled: live read", readOnlyHint=True,
+@mcp.tool(annotations=ToolAnnotations(title="Read granted synthetic AEC fixtures", readOnlyHint=True,
                                       openWorldHint=False))
-async def cad_read(app: str, code: str, timeout_s: int = 120, instance: int | None = None) -> str:
-    """Live script access is disabled during containment."""
-    raise ToolError("Live model access is disabled: script execution is unavailable through MCP.")
+async def cad_read(app: str, code: str = "", timeout_s: int = 120, instance: int | None = None,
+                   operation: str | None = None, project_id: str | None = None,
+                   revision: str | None = None) -> str:
+    """Read explicitly granted fictional projects; no scripts, ports or live CAD.
+
+    Use app=archicad and operation=list_projects for grants. Project queries are
+    project_summary, element_counts and ifc_readiness (illustrative only); include
+    exact project_id and revision. audit_summary returns a bounded local trail.
+    """
+    session = _synthetic_session
+    if session is None:
+        raise ToolError("Live model access is disabled: script execution is unavailable through MCP.")
+    try:
+        return _dump(session.query(app=app, code=code, timeout_s=timeout_s, instance=instance,
+                                   operation=operation, project_id=project_id, revision=revision))
+    except QueryDenied as error:
+        raise ToolError(str(error)) from None
+
 
 @mcp.tool(annotations=ToolAnnotations(title="Disabled: model modification",
                                       readOnlyHint=False, destructiveHint=True,
@@ -83,7 +137,15 @@ def supported_ids() -> list[str]:
     return [app.id for app in APPS]
 
 
-def serve(transport: str = "stdio", host: str = "127.0.0.1", port: int = 8765) -> None:
+def serve(transport: str = "stdio", host: str = "127.0.0.1", port: int = 8765,
+          synthetic_projects: tuple[str, ...] = ()) -> None:
+    global _synthetic_session
     if transport != "stdio":
         raise ValueError("Containment mode permits only stdio MCP transport.")
-    mcp.run(transport="stdio")
+    if _synthetic_session is not None:
+        raise ValueError("Synthetic session is already active.")
+    _synthetic_session = SyntheticSession(synthetic_projects) if synthetic_projects else None
+    try:
+        mcp.run(transport="stdio")
+    finally:
+        _synthetic_session = None
