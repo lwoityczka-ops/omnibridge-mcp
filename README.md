@@ -1,5 +1,7 @@
 # OmniBridge MCP
 
+> **AEC-INT-001 containment branch:** MCP currently exposes static app and guide discovery only. Live availability checks, arbitrary scripts, modifications, screenshots and network transports are disabled until project-bound authorization and independent verification. The existing lower-level desktop adapters and privileged terminal commands are retained for reviewed developer use; they are not protected by this MCP boundary. Do not point an autonomous agent at them or use client models. The historical functionality below describes the baseline, not authorization in containment mode.
+
 **One MCP server. Every scriptable CAD, BIM and 3D app. Any AI model.**
 
 OmniBridge lets Claude, ChatGPT, Gemini, Cursor, Copilot or a local model work inside
@@ -33,14 +35,13 @@ So the server has five tools, whatever the app:
 
 | Tool | What it does |
 |---|---|
-| `cad_apps` | lists every supported app and whether it is reachable right now |
-| `cad_skill` | returns the scripting guide for one app: language, predefined names, units, recipes, traps |
-| `cad_read` | runs a script that only inspects the model |
-| `cad_modify` | runs a script that changes the model, as one undo step where the app allows |
-| `cad_screenshot` | returns a picture of the app's viewport or window so the model can check its work |
+| `cad_apps` | Lists static supported capabilities; no live availability check |
+| `cad_skill` | Returns local reference documentation only |
+| `cad_read` | Disabled: rejects all live script requests |
+| `cad_modify` | Disabled: rejects all modification requests |
+| `cad_screenshot` | Disabled: rejects all viewport capture requests |
 
-Reading and changing are separate tools on purpose: MCP clients can auto-approve the
-first and ask you before the second.
+MCP client approval prompts are not server-enforced authorization. No live operation is available during containment.
 
 ## Supported apps
 
@@ -151,21 +152,10 @@ omnibridge run autocad "result = {'file': doc.Name, 'entities': ms.Count}"
 
 ## Safety
 
-Giving an AI a script engine inside your design software is powerful. Treat it that way.
-
-- **Local only.** Bridges listen on `127.0.0.1` and refuse any request without the
-  secret token stored in `~/.omnibridge/token`. A web page cannot read that file and
-  cannot talk to the bridge.
-- **Scripts are not sandboxed.** A script can do anything the app can do, including
-  deleting geometry and writing files. Keep your client's approval prompt on for
-  `cad_modify`, work on a copy of important models, and save before a session.
-- **One undo step.** Where the app supports it, each `cad_modify` is a single undo
-  entry named after what the AI said it was doing.
-- **HTTP mode is for trusted networks.** `omnibridge serve --transport http` has no
-  login of its own. If you expose it through a tunnel for ChatGPT, use a tunnel that
-  requires authentication and stop it afterwards.
-- **Revit:** pyRevit Routes itself has no authentication; OmniBridge's endpoints check
-  the token, other Routes endpoints on your machine do not.
+- **Containment is active:** MCP permits static catalogue and guide queries over stdio only. HTTP, SSE, scripting, modification and viewport capture are disabled.
+- **Privileged adapters remain:** lower-level bridge endpoints and local terminal commands have not been hardened by this increment. They can run arbitrary code and must not be exposed to autonomous agents. Do not connect real client models or enable network routes.
+- **No implied authorization:** a local token, undo transaction, or client approval prompt does not enforce read-only operation or project-bound permission.
+- **Future release gates:** structured operation allowlists, project identity, explicit grants, recovery verification, and independent desktop/security acceptance are still required.
 
 ## How it works
 

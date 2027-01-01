@@ -1,0 +1,2 @@
+# MCP contract — containment
+Existing five names and input signatures retained. `cad_apps` returns static capability rows; `only_available=true` returns an empty array. `cad_skill` returns local documentation with explicit disabled-live-access notice. `cad_read`, `cad_modify`, `cad_screenshot` return a controlled tool error before any adapter invocation. `serve` accepts only stdio. No remote listening or project discovery. Follow-on work will replace disabled operations with structured permitted queries and approvals.

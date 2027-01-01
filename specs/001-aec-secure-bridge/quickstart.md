@@ -1,0 +1,2 @@
+# Synthetic validation
+Use an authorized isolated Python test environment with existing project dependencies and reviewed pytest. Run `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONPATH=src python -m pytest -q`. The containment suite invokes tools with synthetic data and proves the adapters are not called. Existing adapter tests use fake hosts and temporary paths only. Do not connect a CAD model or run installers. Independent review is required before any release.

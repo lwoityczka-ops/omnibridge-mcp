@@ -11,6 +11,9 @@ from . import __version__
 def _serve(args) -> int:
     from .server import serve
 
+    if args.transport != "stdio":
+        print("Containment mode permits only stdio MCP transport.", file=sys.stderr)
+        return 2
     serve(args.transport, args.host, args.port)
     return 0
 
@@ -102,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
 
     serve = sub.add_parser("serve", help="run the MCP server (default)")
     serve.add_argument("--transport", choices=["stdio", "http", "sse"], default="stdio",
-                       help="stdio for local clients, http for ChatGPT and other remote clients")
+                       help="stdio only in containment; http and sse are disabled")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8765)
     serve.set_defaults(run=_serve)

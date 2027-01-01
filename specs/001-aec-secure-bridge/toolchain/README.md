@@ -1,0 +1,2 @@
+# Scoped toolchain lock evidence
+These Linux/Python 3.12 lockfiles record the reviewed temporary Spec Kit v1.5.1 and pytest 8.4.2 setup. Only generation comments were normalized to remove local paths. These are not OmniBridge runtime dependencies or permission to install future tools. Review licences, origin, hashes, vulnerabilities, telemetry and compatibility before any reuse. Use standard certificate validation; no insecure TLS or paid services.
