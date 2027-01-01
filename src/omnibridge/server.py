@@ -13,7 +13,7 @@ except ImportError:  # mcp 1.x
 from mcp.types import ToolAnnotations
 
 from .registry import APPS, find
-from .synthetic_aec import QueryDenied, SyntheticSession
+from .synthetic_aec import QueryDenied, SyntheticSession, valid_batch_targets
 
 INSTRUCTIONS = """OmniBridge containment mode: live model access is disabled.
 Use cad_apps for the static supported-app catalogue and cad_skill for reference
@@ -36,7 +36,8 @@ _WIRE_FIELDS = {
     "cad_apps": ({"only_available": (bool,)}, frozenset()),
     "cad_skill": ({"app": (str,)}, frozenset({"app"})),
     "cad_read": ({"app": (str,), "code": (str,), "timeout_s": (int,), "instance": _OPTIONAL_INT,
-                  "operation": _OPTIONAL_TEXT, "project_id": _OPTIONAL_TEXT, "revision": _OPTIONAL_TEXT},
+                  "operation": _OPTIONAL_TEXT, "project_id": _OPTIONAL_TEXT, "revision": _OPTIONAL_TEXT,
+                  "targets": (list, type(None))},
                  frozenset({"app"})),
     "cad_modify": ({"app": (str,), "code": (str,), "summary": (str,), "timeout_s": (int,),
                     "instance": _OPTIONAL_INT}, frozenset({"app", "code"})),
@@ -55,7 +56,9 @@ class _StrictMCPServer(MCPServer):
         fields, required = schema
         if (not required.issubset(arguments)
                 or any(key not in fields or type(value) not in fields[key]
-                       for key, value in arguments.items())):
+                       for key, value in arguments.items())
+                or (name == "cad_read" and arguments.get("targets") is not None
+                    and not valid_batch_targets(arguments["targets"]))):
             if name == "cad_read" and _synthetic_session is not None:
                 _synthetic_session.record_wire_denial()
             raise ToolError("Tool request denied.")
@@ -101,19 +104,20 @@ async def cad_skill(app: str) -> str:
                                       openWorldHint=False))
 async def cad_read(app: str, code: str = "", timeout_s: int = 120, instance: int | None = None,
                    operation: str | None = None, project_id: str | None = None,
-                   revision: str | None = None) -> str:
+                   revision: str | None = None, targets: list[dict[str, str]] | None = None) -> str:
     """Read explicitly granted fictional projects; no scripts, ports or live CAD.
 
     Use app=archicad and operation=list_projects for grants. Project queries are
     project_summary, element_counts and ifc_readiness (illustrative only); include
-    exact project_id and revision. audit_summary returns a bounded local trail.
+    exact project_id and revision. batch_readiness requires exactly two distinct
+    granted project/revision objects in targets. audit_summary returns a bounded local trail.
     """
     session = _synthetic_session
     if session is None:
         raise ToolError("Live model access is disabled: script execution is unavailable through MCP.")
     try:
         return _dump(session.query(app=app, code=code, timeout_s=timeout_s, instance=instance,
-                                   operation=operation, project_id=project_id, revision=revision))
+                                   operation=operation, project_id=project_id, revision=revision, targets=targets))
     except QueryDenied as error:
         raise ToolError(str(error)) from None
 

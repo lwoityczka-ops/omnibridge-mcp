@@ -38,8 +38,16 @@ _STUDIO = Project("synthetic-studio", "studio-r2", "Fictional Design Studio", (
     Element("Wall"), Element("Wall"), Element("Wall", identity=False), Element("Slab"),
 ))
 _FIXTURES = MappingProxyType({p.project_id: p for p in (_PAVILION, _STUDIO)})
-OPERATIONS = frozenset({"list_projects", "project_summary", "element_counts", "ifc_readiness", "audit_summary"})
+OPERATIONS = frozenset({"list_projects", "project_summary", "element_counts", "ifc_readiness", "audit_summary", "batch_readiness"})
 AUDIT_LIMIT = 128
+
+
+def valid_batch_targets(targets: object) -> bool:
+    """Check the exact bounded raw shape before SDK or session processing."""
+    return (type(targets) is list and len(targets) == 2
+            and all(type(target) is dict and set(target) == {"project_id", "revision"}
+                    and all(type(value) is str and 0 < len(value) <= 64
+                            for value in target.values()) for target in targets))
 
 
 class QueryDenied(ValueError):
@@ -68,7 +76,8 @@ class SyntheticSession:
 
     def query(self, *, app: str, code: str, operation: str | None,
               project_id: str | None, revision: str | None,
-              timeout_s: int, instance: int | None) -> dict:
+              timeout_s: int, instance: int | None,
+              targets: list[dict[str, str]] | None = None) -> dict:
         # No caller-supplied values are forwarded to any adapter or interpreter.
         op = operation if type(operation) is str and operation in OPERATIONS else "unknown"
         with self._lock:
@@ -77,7 +86,14 @@ class SyntheticSession:
                         or instance is not None or type(timeout_s) is not int or timeout_s != 120
                         or op == "unknown"):
                     raise QueryDenied("Synthetic query denied.")
-                result = self._dispatch(op, project_id, revision)
+                if op == "batch_readiness":
+                    if project_id is not None or revision is not None or not valid_batch_targets(targets):
+                        raise QueryDenied("Synthetic query denied.")
+                    result = self._batch(targets)
+                else:
+                    if targets is not None:
+                        raise QueryDenied("Synthetic query denied.")
+                    result = self._dispatch(op, project_id, revision)
             except QueryDenied:
                 self._record(op, "denied")
                 raise
@@ -91,11 +107,32 @@ class SyntheticSession:
             if op == "list_projects":
                 return {"projects": [_FIXTURES[p].identity() for p in self._grants]}
             return {"events": [dict(event) for event in self._audit]}
+        return self._project_result(op, self._authorized_project(project_id, revision))
+
+    def _authorized_project(self, project_id: str | None, revision: str | None) -> Project:
         if type(project_id) is not str or project_id not in self._grants or type(revision) is not str:
             raise QueryDenied("Synthetic query denied.")
         project = _FIXTURES[project_id]
         if revision != project.revision:
             raise QueryDenied("Synthetic query denied.")
+        return project
+
+    def _batch(self, targets: list[dict[str, str]]) -> dict:
+        # No result computation until all requested project/revision pairs are authorized.
+        if targets[0]["project_id"] == targets[1]["project_id"]:
+            raise QueryDenied("Synthetic query denied.")
+        projects = tuple(self._authorized_project(target["project_id"], target["revision"])
+                         for target in targets)
+        return {"results": [
+            {"project_id": project.project_id, "revision": project.revision,
+             "summary": self._project_result("project_summary", project),
+             "counts": self._project_result("element_counts", project)["counts"],
+             "readiness": self._project_result("ifc_readiness", project)}
+            for project in projects
+        ]}
+
+    @staticmethod
+    def _project_result(op: str, project: Project) -> dict:
         identity = {"project_id": project.project_id, "revision": project.revision}
         if op == "project_summary":
             return {**identity, "name": project.name, "units": "m", "element_count": len(project.elements)}
